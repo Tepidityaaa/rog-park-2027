@@ -15,8 +15,8 @@
   v=v||id();
   const qa=new URLSearchParams(location.search).get('check')==='1'||!!navigator.webdriver;
   const pending=new Map();
-  const endpoint='';
-  let viewed=false,sending=false;
+  const endpoint='https://rog-2027-stats-i4hdxab.netlify.app/api/event';
+  let viewed=false,sending=false,retry=0;
   try{
     const rows=Object.keys(storage).filter(k=>k.startsWith(prefix)).map(k=>[k,JSON.parse(storage.getItem(k))]).sort((a,b)=>b[1].time-a[1].time);
     rows.forEach(([k,r],n)=>{
@@ -25,16 +25,20 @@
     });
   }catch{}
   async function flush(){
-    if(!endpoint||sending||!navigator.onLine)return;
+    if(!endpoint||sending||navigator.onLine===false)return;
     sending=true;
     try{
       for(const [k,r] of pending) {
         const res=await fetch(endpoint,{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify(r)});
-        if(res.status!==204)break;
+        if(res.status!==204&&res.status!==400)break;
         pending.delete(k);
         try{storage.removeItem(k)}catch{}
       }
-    }catch{}finally{sending=false}
+    }catch{}finally{
+      sending=false;
+      if(!pending.size)retry=0;
+      else if(retry<3)setTimeout(flush,[3000,12000,45000][retry++]);
+    }
   }
   function record(ride){
     const r={eid:id(),v,ride,qa,time:Date.now()};
